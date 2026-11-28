@@ -9,7 +9,7 @@
 3. Open the PR. Prefer the GitHub API (`mcp__github__create_pull_request`) when it's available; if it fails, fall back to printing the compare URL: `https://github.com/Dbaldauf147/gratitude-journal/pull/new/<branch>`.
 4. **Merge it yourself** (`mcp__github__merge_pull_request`) once the work is verified — the user asked for this rather than being handed a link each time. Report the merge commit instead. Verification doesn't get lighter for being faster: see below for what it means here. If the branch conflicts or the change turns out riskier than it looked, fix that first rather than merging and explaining afterwards. Still stop and ask on anything destructive or genuinely ambiguous.
 5. Don't push directly to `master`. Everything lands through a PR.
-6. **Deploy it.** Merging ships nothing here — the deploy is a separate manual step. See Deploys below.
+6. **Confirm it deployed.** Merging to `master` triggers a production deploy on Vercel; check that it landed rather than assuming. See Deploys below.
 
 Branches stay one-PR-per-change so each fix can be reviewed and merged independently — don't pile unrelated changes onto a previous branch.
 
@@ -28,21 +28,35 @@ Supabase is a live shared database, not a fixture. Read freely; before writing, 
 
 ## Deploys
 
-**Merging does not deploy.** This project has no Vercel Git integration — `vercel inspect` on a
-production deployment shows no branch or commit metadata, and `master` on GitHub sat nine commits
-behind a current production for weeks before anyone noticed. Merge the PR *and then* ship it by
-hand, from the repo root:
+**Merging to `master` deploys.** The Vercel project is `gratitude-website` (production at
+`gratitude-website.vercel.app`), and it is connected to this GitHub repo with `master` as the
+production branch. A merge builds and promotes to production within a minute or so; every pushed
+branch also gets a preview deployment. An earlier version of this note said there was no Git
+integration and that every merge needed a manual deploy — that was true once and is not now
+(checked 2026-11-28: the merges of #13 and #14 each produced a `source: git` production deployment
+of the merge commit).
+
+So after merging, **confirm** rather than deploy: the newest production deployment should be
+`READY` and carry the merge commit's SHA. With a Vercel token available:
+
+    vercel ls gratitude-website --prod
+
+or `GET https://api.vercel.com/v6/deployments?projectId=<id>&limit=5` and read
+`meta.githubCommitSha`. If no deployment appears for the merge commit, or it is in `ERROR`, say so —
+don't report the change as shipped.
+
+Manual deploy is the fallback (Git integration disconnected, or a build that needs re-running),
+from the repo root on an up-to-date `master`:
 
     vercel deploy --prod --yes --archive=tgz
 
-`--archive=tgz` is not optional. `public/meditations/` holds ~160 pre-generated MP3s (~270MB), and
-without the flag the CLI uploads them one at a time via `/v2/files` and dies partway with an opaque
-"Internal Server Error". Archive mode sends a single ~70MB tarball instead.
+`--archive=tgz` is not optional there. `public/meditations/` holds ~210 pre-generated MP3s (~330MB),
+and without the flag the CLI uploads them one at a time via `/v2/files` and dies partway with an
+opaque "Internal Server Error". Archive mode sends a single tarball instead.
 
-Reporting the merge and stopping there leaves the change unshipped, which is the mistake this note
-exists to prevent. `next.config.mjs` bakes `VERCEL_URL` into the bundle as `NEXT_PUBLIC_DEPLOY_ID`,
-so once the deploy lands an open tab can tell a newer one has shipped — that is what the update pill
-compares against `/api/version`.
+`next.config.mjs` bakes `VERCEL_URL` into the bundle as `NEXT_PUBLIC_DEPLOY_ID`, so once a deploy
+lands an open tab can tell a newer one has shipped — that is what the update pill compares against
+`/api/version`.
 
 What a deploy does **not** ship:
 
