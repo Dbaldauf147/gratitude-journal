@@ -140,3 +140,7 @@ create policy "Users can delete their own affirmations"
 -- user per local day) and dad-joke rulings. Full, re-runnable DDL — bucket,
 -- storage policies, table, grant and policies — is in
 -- scripts/create-daily-media-and-dad-jokes.sql.
+
+-- Meditation completions (one row per session played to the end; exported to
+-- Prep Day by /api/gratitude-today). Kept in its own re-runnable script:
+-- scripts/create-meditation-completions.sql

@@ -1,7 +1,8 @@
 // GET /api/gratitude-today — exports how many of today's 3 gratitude lines are
 // logged, so Prep Day's Habits page can show it and auto-log a habit. Mirrors the
 // dashboard's `todayCount` (0/3 → 3/3): a saved gratitude_entries row = 3 (all
-// three lines are required to save), no row = 0.
+// three lines are required to save), no row = 0. Also exports
+// `meditationsCompleted`: how many meditations were played to the end that day.
 //
 // This is a cross-app, server-to-server call with no user session, so it uses a
 // SERVICE-ROLE Supabase client (bypasses RLS) and is guarded by a shared secret
@@ -77,5 +78,22 @@ export async function GET(req: NextRequest) {
     if (n > loggedCount) loggedCount = n;
   }
 
-  return NextResponse.json({ loggedCount, goal: GRATITUDE_GOAL, date });
+  // Meditations played to the end on the target ET day (the Meditations tab
+  // writes one meditation_completions row each). null — not 0 — when the table
+  // can't be read, so Prep Day treats it as "unknown" rather than marking the
+  // habit missed; the gratitude count above is still returned either way.
+  let meditationsCompleted: number | null = null;
+  let medQuery = admin
+    .from('meditation_completions')
+    .select('user_id, completed_at')
+    .gte('completed_at', lo)
+    .lte('completed_at', hi);
+  if (userId) medQuery = medQuery.eq('user_id', userId);
+  const med = await medQuery;
+  if (!med.error) {
+    meditationsCompleted = (med.data || [])
+      .filter((r) => etDateStr(new Date(r.completed_at as string)) === date).length;
+  }
+
+  return NextResponse.json({ loggedCount, goal: GRATITUDE_GOAL, date, meditationsCompleted });
 }
