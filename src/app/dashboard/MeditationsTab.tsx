@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { flushMeditationCompletions, recordMeditationCompletion } from "@/lib/meditationCompletions";
 
 interface Meditation {
   id: string;
@@ -199,6 +200,8 @@ export default function MeditationsTab() {
       const l = localStorage.getItem(LENGTH_KEY);
       if (l === "5" || l === "10") setLength(Number(l) as Length);
     } catch {}
+    // Retry any completion that finished offline last time.
+    void flushMeditationCompletions();
   }, []);
 
   function stopAll() {
@@ -372,6 +375,9 @@ export default function MeditationsTab() {
               }}
               onEnded={() => {
                 if (playing === m.id) setPlaying(null);
+                // Played to the end — counts as a completed meditation (Prep
+                // Day's Meditation habit reads this).
+                recordMeditationCompletion(m.id, length);
               }}
               className="w-full mt-2"
             />
