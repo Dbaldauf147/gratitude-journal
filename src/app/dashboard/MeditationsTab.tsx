@@ -8,6 +8,8 @@ interface Meditation {
   type: string;
   description: string;
   accent: string;
+  /** Set when a session is only recorded at 5 minutes (no 10-minute audio). */
+  fiveOnly?: boolean;
 }
 
 const MEDITATIONS: Meditation[] = [
@@ -16,7 +18,7 @@ const MEDITATIONS: Meditation[] = [
     title: "Mindfulness Meditation",
     type: "Awareness",
     description:
-      "Focus on being intensely aware of the present moment, observing thoughts without judgment.",
+      "Focus on being intensely aware of the present moment, observing thoughts as they come and go.",
     accent: "var(--pastel-rose)",
   },
   {
@@ -91,7 +93,75 @@ const MEDITATIONS: Meditation[] = [
       "Balance and align the body's seven energy centers, from root to crown.",
     accent: "var(--pastel-rose)",
   },
+  {
+    id: "gratitude",
+    title: "Gratitude Meditation",
+    type: "Gratitude",
+    description:
+      "Bring to mind the people, small moments, and strengths you are thankful for.",
+    accent: "var(--pastel-lavender)",
+    fiveOnly: true,
+  },
+  {
+    id: "box-breathing",
+    title: "Box Breathing",
+    type: "Breathwork",
+    description:
+      "A steady four-count breath — in, hold, out, hold — to calm the nervous system.",
+    accent: "var(--pastel-sage)",
+    fiveOnly: true,
+  },
+  {
+    id: "grounding",
+    title: "Five Senses Grounding",
+    type: "Grounding",
+    description:
+      "An eyes-open practice that uses sight, touch, sound, smell, and taste to bring you back to now.",
+    accent: "var(--pastel-rose)",
+    fiveOnly: true,
+  },
+  {
+    id: "morning",
+    title: "Morning Intention",
+    type: "Morning",
+    description:
+      "Wake up the body and choose one word to carry through the day ahead.",
+    accent: "var(--pastel-lavender)",
+    fiveOnly: true,
+  },
+  {
+    id: "evening",
+    title: "Evening Wind-Down",
+    type: "Sleep",
+    description:
+      "Set the day down, let the body grow heavy, and ease toward rest.",
+    accent: "var(--pastel-sage)",
+    fiveOnly: true,
+  },
+  {
+    id: "stress-release",
+    title: "Stress Release",
+    type: "Release",
+    description:
+      "Tense and release the hands, shoulders, and face, then breathe the pressure out.",
+    accent: "var(--pastel-rose)",
+    fiveOnly: true,
+  },
 ];
+
+// The service worker caches meditation audio by URL and never refetches it
+// (see public/sw.js), so a re-recorded file must get a new URL or devices that
+// already played the old take keep hearing it. Bump the number here whenever
+// `<id>-<length>` is regenerated with different words.
+const AUDIO_REV: Record<string, number> = {
+  "mindfulness-5": 2,
+  "transcendental-10": 2,
+};
+
+function audioSrc(id: string, accent: string, voice: string, length: number) {
+  const rev = AUDIO_REV[`${id}-${length}`];
+  return `/meditations/${id}-${accent}-${voice}-${length}.mp3${rev ? `?v=${rev}` : ""}`;
+}
 
 const HIDDEN_KEY = "hiddenMeditations";
 const VOICE_KEY = "meditationVoice";
@@ -186,7 +256,10 @@ export default function MeditationsTab() {
     });
   }, [playing]);
 
-  const visible = MEDITATIONS.filter((m) => !hidden.has(m.id));
+  // Sessions without a recording at the chosen length are left out of the list.
+  const available = MEDITATIONS.filter((m) => length === 5 || !m.fiveOnly);
+  const fiveOnlyCount = MEDITATIONS.length - available.length;
+  const visible = available.filter((m) => !hidden.has(m.id));
   const hiddenList = MEDITATIONS.filter((m) => hidden.has(m.id));
 
   return (
@@ -196,7 +269,8 @@ export default function MeditationsTab() {
           Meditation Library
         </h2>
         <p className="text-xs text-[var(--text-muted)]">
-          Ten guided sessions, around five minutes each.
+          {available.length} guided sessions, around{" "}
+          {length === 5 ? "five" : "ten"} minutes each.
         </p>
       </div>
 
@@ -289,7 +363,7 @@ export default function MeditationsTab() {
               ref={(el) => {
                 audioRefs.current[m.id] = el;
               }}
-              src={`/meditations/${m.id}-${accent}-${voice}-${length}.mp3`}
+              src={audioSrc(m.id, accent, voice, length)}
               controls
               preload="none"
               onPlay={() => setPlaying(m.id)}
@@ -304,6 +378,19 @@ export default function MeditationsTab() {
           </article>
         ))}
       </div>
+
+      {fiveOnlyCount > 0 && (
+        <p className="text-center text-xs text-[var(--text-muted)]">
+          {fiveOnlyCount} more sessions are available at{" "}
+          <button
+            onClick={() => chooseLength(5)}
+            className="text-[var(--accent)] hover:underline"
+          >
+            5 min
+          </button>
+          .
+        </p>
+      )}
 
       {visible.length === 0 && (
         <p className="text-center text-sm text-[var(--text-muted)] py-8">

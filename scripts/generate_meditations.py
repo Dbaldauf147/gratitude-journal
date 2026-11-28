@@ -1,7 +1,8 @@
 """
 One-time generator for meditation MP3s using Microsoft Edge neural TTS (free, no API key).
 Run: python scripts/generate_meditations.py
-Output: public/meditations/<id>.mp3
+Output: public/meditations/<id>-<accent>-<voice>-<length>.mp3
+Env: ONLY_IDS=a,b  ONLY_LENGTH=5|10  ONLY_ACCENT=us  SKIP_EXISTING=1  CONCURRENCY=n
 """
 import asyncio
 import os
@@ -34,6 +35,8 @@ PITCH = "-5Hz"
 VOLUME = "-10%"
 ROOT = Path(__file__).resolve().parent.parent
 OUT_DIR = ROOT / "public" / "meditations"
+# edge-tts (aiohttp) ignores HTTPS_PROXY unless told; pass it through when set.
+PROXY = os.environ.get("HTTPS_PROXY") or os.environ.get("https_proxy") or None
 
 # Each meditation is a list of segments.
 # A string segment is spoken text; an int segment is seconds of silence.
@@ -55,7 +58,7 @@ MEDITATIONS = {
             22,
             "Become aware of the sounds around you. Without labeling them as good or bad, simply let them rise and fall in your awareness.",
             22,
-            "Notice any sensations in the body. Perhaps a slight tension in the shoulders, or a warmth in the hands. Acknowledge whatever is present, without judgment.",
+            "Notice any sensations in the body. Perhaps a slight tension in the shoulders, or a warmth in the hands. Acknowledge whatever is present, just as it is.",
             30,
             "Return now to the breath. This anchor is always here for you. Steady. Constant. Calm.",
             27,
@@ -336,6 +339,177 @@ MEDITATIONS = {
             5,
         ],
     },
+    "gratitude": {
+        "title": "Gratitude Meditation",
+        "segments": [
+            "Welcome to this five minute gratitude meditation. Settle into a comfortable position, let your shoulders soften, and gently close your eyes.",
+            8,
+            "Take a slow breath in through your nose. And let it go through your mouth.",
+            12,
+            "Begin with something simple. This breath. This moment of quiet you have given yourself. Let a small thank you form in your mind.",
+            16,
+            "Now bring to mind a person you are grateful for. Someone who has shown you care or kindness. Picture their face.",
+            14,
+            "Notice what it feels like to have them in your life. Silently say to them: thank you.",
+            18,
+            "Now think of something small from today, or yesterday. A warm drink. A kind word. Sunlight through a window. Let it come into focus.",
+            16,
+            "Stay with that small good thing. Let yourself enjoy it again, as if it were happening now.",
+            20,
+            "Bring your attention to your body. The heart that beats without being asked. The lungs that breathe. The senses that let you take in the world. Offer your body a quiet thank you.",
+            18,
+            "Now think of something difficult that taught you something, or made you stronger. You do not need to be glad that it happened. Simply notice what you carried forward from it.",
+            20,
+            "Let all of these gather together. The people. The small moments. Your body. Your own strength. Feel the fullness of what is already here.",
+            22,
+            "Choose one thing to carry with you. One thing you might write down later, or say out loud to someone.",
+            14,
+            "Take a deeper breath in. Let a soft smile come to your face. And when you are ready, gently open your eyes.",
+            5,
+        ],
+    },
+    "box-breathing": {
+        "title": "Box Breathing",
+        "segments": [
+            "Welcome to this five minute box breathing practice. Sit upright with your feet on the floor, rest your hands on your legs, and close your eyes or soften your gaze.",
+            5,
+            "Box breathing has four equal parts. Breathe in for four. Hold for four. Breathe out for four. Hold for four. Like tracing the four sides of a square.",
+            5,
+            "First, breathe out fully, emptying your lungs.",
+            4,
+            "Breathe in.", 3, "Hold.", 3, "Breathe out.", 3, "Hold.", 3,
+            "Breathe in.", 3, "Hold.", 3, "Breathe out.", 3, "Hold.", 3,
+            "Breathe in.", 3, "Hold.", 3, "Breathe out.", 3, "Hold.", 3,
+            "Now continue on your own, at the same steady pace. In for four. Hold for four. Out for four. Hold for four.",
+            38,
+            "If the holds feel like a strain, shorten the count to three. Keep the breath smooth and quiet, and let your shoulders stay loose.",
+            4,
+            "Together again. Breathe in.", 3, "Hold.", 3, "Breathe out.", 3, "Hold.", 3,
+            "Breathe in.", 3, "Hold.", 3, "Breathe out.", 3, "Hold.", 3,
+            "Carry on by yourself for a few more rounds. Picture each side of the square as you go.",
+            38,
+            "Now let the counting go. Allow your breath to find its own easy rhythm.",
+            14,
+            "Notice how you feel. Perhaps a little slower. A little steadier. This breath is a tool you can use anywhere, at any time.",
+            10,
+            "When you are ready, open your eyes, and return to your day.",
+            5,
+        ],
+    },
+    "grounding": {
+        "title": "Five Senses Grounding",
+        "segments": [
+            "Welcome to this five minute grounding practice. You can do this sitting or standing, with your eyes open. We will use the five senses to arrive fully in this moment.",
+            6,
+            "Start with one slow breath in. And a long breath out. Feel your feet on the floor.",
+            10,
+            "Look around you, and find five things you can see. Let your eyes rest on each one in turn. Notice its color, its shape, the way the light falls on it.",
+            30,
+            "Now notice four things you can feel. The fabric against your skin. The surface beneath you. The air on your face. The weight of your hands.",
+            28,
+            "Now listen for three things you can hear. Something close by. Something further away. And the quietest sound you can find.",
+            26,
+            "Notice two things you can smell. If nothing comes, simply notice the feeling of air moving through your nose.",
+            20,
+            "And notice one thing you can taste. Or simply the feeling of your mouth, your tongue, your jaw.",
+            16,
+            "Now take in all of it at once. What you see. What you feel. What you hear. You are right here.",
+            24,
+            "Press your feet gently into the floor. Feel the ground holding you up. Steady. Solid.",
+            20,
+            "Take one more slow breath in. And a long breath out.",
+            12,
+            "Whenever your mind races ahead, your senses can bring you back. Carry this steadiness with you as you go on with your day.",
+            5,
+        ],
+    },
+    "morning": {
+        "title": "Morning Intention",
+        "segments": [
+            "Welcome to this five minute morning meditation. Sit comfortably, with your spine tall and your eyes gently closed.",
+            8,
+            "Take a deep breath in, filling your lungs. And let it out with a sigh.",
+            10,
+            "Once more. A full breath in. And a long breath out. Feel your body waking up.",
+            14,
+            "Notice how you feel this morning. Rested or tired. Calm or busy. Whatever is here, simply say hello to it.",
+            18,
+            "Gently stretch your attention through the body. Roll your shoulders back. Lengthen your neck. Unclench your jaw.",
+            16,
+            "Now think about the day ahead. Not the whole list. Just the day itself, open and unwritten.",
+            18,
+            "Ask yourself: how do I want to feel today? Patient. Curious. Steady. Kind. Let one word come to you.",
+            22,
+            "Hold that word in your mind. Breathe in, and silently say it. Breathe out, and let it settle in your chest.",
+            24,
+            "Now picture one moment in your day when this word will matter most. A conversation. A task. A quiet minute. See yourself meeting it in just this way.",
+            24,
+            "Think of one thing you are looking forward to today, however small. Let yourself feel glad about it.",
+            20,
+            "Come back to your breath. Feel the energy in your body. Awake. Ready.",
+            14,
+            "Take one last deep breath. Open your eyes. And step into your day, carrying your word with you.",
+            5,
+        ],
+    },
+    "evening": {
+        "title": "Evening Wind-Down",
+        "segments": [
+            "Welcome to this five minute evening meditation. Lie down or sit back, somewhere you can fully rest. Let your eyes close.",
+            8,
+            "Breathe in slowly through your nose. And breathe out even more slowly, as if fogging a window.",
+            12,
+            "Again. A soft breath in. And a long, slow breath out. Let each exhale be a little longer than the inhale.",
+            16,
+            "The day is finished. Whatever was done is done. Whatever was left undone can wait until tomorrow.",
+            18,
+            "Let your mind pass lightly over the day. Morning. Afternoon. Evening. You do not need to stop anywhere. Just watch it go by.",
+            22,
+            "Find one good moment from today. Something that made you smile, or brought you a little ease. Rest with it for a while.",
+            22,
+            "If something is still weighing on you, picture setting it down beside you. It will be there in the morning if you need it. For now, your hands are empty.",
+            24,
+            "Now let your body grow heavy. Your legs sinking down. Your arms loose. Your face soft.",
+            22,
+            "Feel the surface beneath you holding all of your weight. There is nothing you need to hold up yourself.",
+            24,
+            "Let your breath slow down on its own. Quiet. Easy. Unhurried.",
+            28,
+            "You have done enough today. You can rest now. Stay here as long as you like, or let yourself drift gently toward sleep.",
+            5,
+        ],
+    },
+    "stress-release": {
+        "title": "Stress Release",
+        "segments": [
+            "Welcome to this five minute stress release meditation. Wherever you are, pause. Let your hands rest, and close your eyes if you can.",
+            6,
+            "Breathe in through your nose. And sigh it out through your mouth. Let the sigh be heard.",
+            10,
+            "Again. Breathe in. And sigh it out. Let your shoulders fall as you do.",
+            12,
+            "Notice where you are holding tension right now. The jaw. The shoulders. The stomach. The hands. Simply find it.",
+            16,
+            "Squeeze your hands into tight fists. Hold. And let them fall open. Feel the difference.",
+            14,
+            "Lift your shoulders up toward your ears. Hold them there. And let them drop.",
+            14,
+            "Scrunch up your whole face. Hold. And let it go smooth. Let your teeth part and your tongue rest.",
+            16,
+            "Now breathe into your belly. Let it rise as you breathe in. Let it fall as you breathe out. Slow and low.",
+            24,
+            "Whatever is pressing on you, you do not have to solve it in these few minutes. For now, it can wait outside the door.",
+            22,
+            "With each breath out, imagine the tension draining down through your body, and out through the soles of your feet.",
+            26,
+            "Silently say to yourself: right now, in this moment, I am okay.",
+            20,
+            "Feel how much softer your body has become. Your breath slower. Your mind a little clearer.",
+            16,
+            "Take one more full breath in. Let it go. Open your eyes, and return at your own pace, one thing at a time.",
+            5,
+        ],
+    },
 }
 
 
@@ -510,7 +684,7 @@ MEDITATIONS_10 = {
         40,
         "If the sound changes, becomes faint, or fades into silence, allow it. This is the mind settling.",
         45,
-        "If a thought pulls you away, that is also fine. Without judgment, return to the sound.",
+        "If a thought pulls you away, that is also fine. Gently, easily, return to the sound.",
         45,
         "Continue resting with the sound, or with the silence, whichever appears.",
         50,
@@ -745,17 +919,18 @@ MEDITATIONS_10 = {
 
 async def generate_speech(text: str, voice: str, out_path: Path) -> None:
     last_err: Exception | None = None
-    for attempt in range(5):
+    # The service intermittently returns "No audio was received"; retry generously.
+    for attempt in range(10):
         try:
             communicate = edge_tts.Communicate(
-                text, voice, rate=RATE, pitch=PITCH, volume=VOLUME
+                text, voice, rate=RATE, pitch=PITCH, volume=VOLUME, proxy=PROXY
             )
             await communicate.save(str(out_path))
             await asyncio.sleep(0.4)
             return
         except Exception as e:
             last_err = e
-            wait = 2 ** attempt
+            wait = min(2 ** attempt, 20)
             print(f"    retry {attempt + 1} after {wait}s ({type(e).__name__})")
             await asyncio.sleep(wait)
     raise RuntimeError(f"Failed after retries: {last_err}")
@@ -821,7 +996,12 @@ async def main():
     sem = asyncio.Semaphore(int(os.environ.get("CONCURRENCY", "4")))
 
     tasks = []
+    # ONLY_IDS=gratitude,morning regenerates just those meditations.
+    only_ids = {i for i in os.environ.get("ONLY_IDS", "").split(",") if i}
+
     for med_id, med in MEDITATIONS.items():
+        if only_ids and med_id not in only_ids:
+            continue
         for accent, voices in VOICES.items():
             if only_accent and accent != only_accent:
                 continue
