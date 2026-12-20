@@ -1387,7 +1387,9 @@ export default function DashboardPage() {
 
         {tab === "meditations" && <MeditationsTab />}
 
-        {tab === "quotes" && user && !skipsQuoteCalendar(user.email) && <QuotesTab />}
+        {tab === "quotes" && user && !skipsQuoteCalendar(user.email) && (
+          <QuotesTab userId={user.id} onChange={loadQuotes} />
+        )}
 
         {tab === "jokes" && jokesOwner && user && <JokesTab userId={user.id} />}
 
