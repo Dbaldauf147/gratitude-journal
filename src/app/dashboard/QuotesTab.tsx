@@ -54,8 +54,12 @@ const isMissingTable = (error: { code?: string; message?: string }) =>
   (error.message || "").includes("Could not find the table") ||
   (error.message || "").includes("does not exist");
 
-const MISSING_TABLE_NOTE =
-  "Editing needs the quote_edits table in Supabase — run the quote_edits block from supabase-schema.sql in the SQL Editor, then try again.";
+// Carries Supabase's own words too: "missing table" has more than one cause
+// (never created, or created but the API's schema cache not yet reloaded),
+// and the raw message is what tells them apart.
+const missingTableNote = (error: { message?: string }) =>
+  "Editing needs the quote_edits table in Supabase — run the quote_edits block from supabase-schema.sql in the SQL Editor, then try again." +
+  (error.message ? ` (Supabase said: ${error.message})` : "");
 
 export default function QuotesTab({ userId, onChange }: { userId: string; onChange?: () => void }) {
   const supabase = useMemo(() => createClient(), []);
@@ -190,7 +194,7 @@ export default function QuotesTab({ userId, onChange }: { userId: string; onChan
     );
     setSaving(false);
     if (error) {
-      setEditNote(isMissingTable(error) ? MISSING_TABLE_NOTE : `Couldn't save: ${error.message}`);
+      setEditNote(isMissingTable(error) ? missingTableNote(error) : `Couldn't save: ${error.message}`);
       return;
     }
     setEdits((prev) => new Map(prev).set(selected, { quote, author: draftAuthor.trim() }));
@@ -206,7 +210,7 @@ export default function QuotesTab({ userId, onChange }: { userId: string; onChan
     const { error } = await supabase.from("quote_edits").delete().eq("day", selected);
     setSaving(false);
     if (error) {
-      setEditNote(isMissingTable(error) ? MISSING_TABLE_NOTE : `Couldn't restore: ${error.message}`);
+      setEditNote(isMissingTable(error) ? missingTableNote(error) : `Couldn't restore: ${error.message}`);
       return;
     }
     setEdits((prev) => {

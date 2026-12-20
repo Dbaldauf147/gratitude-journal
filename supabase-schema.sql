@@ -69,6 +69,8 @@ create policy "Users can delete their own quotes"
 -- it; instead a row here replaces that day's feed quote wherever it's shown
 -- (/api/quote/today, the Quotes tab). `day` is MM-DD, matching how the feed is
 -- read: the same edit applies every year. An edit on an empty day fills it.
+-- Safe to run on its own, and to re-run. Run just this block: the file as a
+-- whole stops at the first policy that already exists and rolls back.
 create table if not exists public.quote_edits (
   id uuid default gen_random_uuid() primary key,
   user_id uuid references auth.users(id) on delete cascade not null,
@@ -81,17 +83,25 @@ create table if not exists public.quote_edits (
 
 alter table public.quote_edits enable row level security;
 
+drop policy if exists "Users can view their own quote edits" on public.quote_edits;
 create policy "Users can view their own quote edits"
   on public.quote_edits for select using (auth.uid() = user_id);
 
+drop policy if exists "Users can insert their own quote edits" on public.quote_edits;
 create policy "Users can insert their own quote edits"
   on public.quote_edits for insert with check (auth.uid() = user_id);
 
+drop policy if exists "Users can update their own quote edits" on public.quote_edits;
 create policy "Users can update their own quote edits"
   on public.quote_edits for update using (auth.uid() = user_id);
 
+drop policy if exists "Users can delete their own quote edits" on public.quote_edits;
 create policy "Users can delete their own quote edits"
   on public.quote_edits for delete using (auth.uid() = user_id);
+
+-- Tell the API layer the table exists; without this it can keep answering
+-- "table not found" for a while after the create.
+notify pgrst, 'reload schema';
 
 -- Jokes (imported from a Google Calendar export, then rated by hand).
 -- `rating` is null until reviewed, which is what the review queue looks for.
