@@ -83,6 +83,11 @@ create table if not exists public.quote_edits (
 
 alter table public.quote_edits enable row level security;
 
+-- Newer Supabase projects don't grant the API roles access to a table made in
+-- SQL, and RLS policies alone then fail with "permission denied". The policies
+-- below still limit each account to its own rows.
+grant select, insert, update, delete on public.quote_edits to authenticated;
+
 drop policy if exists "Users can view their own quote edits" on public.quote_edits;
 create policy "Users can view their own quote edits"
   on public.quote_edits for select using (auth.uid() = user_id);
