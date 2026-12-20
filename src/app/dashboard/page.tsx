@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import InstallHint from "../InstallHint";
 import MeditationsTab from "./MeditationsTab";
 import JokesTab from "./JokesTab";
+import QuotesTab from "./QuotesTab";
 import SettingsSheet from "./SettingsSheet";
 import TodayMediaCard from "./TodayMediaCard";
 import DadJokeCard from "./DadJokeCard";
@@ -17,14 +18,14 @@ import { ownsJokes, seesDailyJoke, skipsQuoteCalendar } from "@/lib/roles";
 import { pickPopularQuote } from "@/lib/popularQuotes";
 import { pickAffirmation } from "@/lib/affirmations";
 
-type Tab = "journal" | "korean" | "meditations" | "jokes";
+type Tab = "journal" | "korean" | "meditations" | "quotes" | "jokes";
 
 // Journal history kept on the device so an installed app opens with content on
 // the very first frame instead of an empty shell. Keyed per user — this is a
 // shared-device app and one account must never flash another's entries.
 const entriesCacheKey = (userId: string) => `gratitude:entries:v1:${userId}`;
 
-// Tab bar glyphs. Inline rather than an icon package: four icons doesn't earn a
+// Tab bar glyphs. Inline rather than an icon package: a handful of icons doesn't earn a
 // dependency, and these need to match the hairline weight of the rest of the UI.
 function TabIcon({ tab, active }: { tab: Tab; active: boolean }) {
   const common = {
@@ -57,6 +58,13 @@ function TabIcon({ tab, active }: { tab: Tab; active: boolean }) {
           <circle cx="12" cy="12" r="2.5" />
           <path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4" />
           <path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2" />
+        </svg>
+      );
+    case "quotes":
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M10 7H6a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3v1a3 3 0 0 1-3 3" />
+          <path d="M19 7h-4a1 1 0 0 0-1 1v4a1 1 0 0 0 1 1h3v1a3 3 0 0 1-3 3" />
         </svg>
       );
     case "jokes":
@@ -1074,6 +1082,9 @@ export default function DashboardPage() {
     { key: "journal", label: "Journal" },
     { key: "korean", label: "Korean" },
     { key: "meditations", label: "Meditations" },
+    // The quote calendar's layout — pointless to an account that never gets
+    // the calendar (see skipsQuoteCalendar).
+    ...(user && !skipsQuoteCalendar(user.email) ? [{ key: "quotes" as Tab, label: "Quotes" }] : []),
     ...(jokesOwner ? [{ key: "jokes" as Tab, label: "Jokes" }] : []),
   ];
 
@@ -1375,6 +1386,8 @@ export default function DashboardPage() {
       <div className="max-w-2xl mx-auto px-6 space-y-10">
 
         {tab === "meditations" && <MeditationsTab />}
+
+        {tab === "quotes" && user && !skipsQuoteCalendar(user.email) && <QuotesTab />}
 
         {tab === "jokes" && jokesOwner && user && <JokesTab userId={user.id} />}
 
