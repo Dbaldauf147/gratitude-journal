@@ -64,6 +64,35 @@ create policy "Users can update their own quotes"
 create policy "Users can delete their own quotes"
   on public.quotes for delete using (auth.uid() = user_id);
 
+-- Quote edits: the user's own wording for a day of the quote calendar.
+-- The calendar is a read-only iCal feed, so an edit can't be written back to
+-- it; instead a row here replaces that day's feed quote wherever it's shown
+-- (/api/quote/today, the Quotes tab). `day` is MM-DD, matching how the feed is
+-- read: the same edit applies every year. An edit on an empty day fills it.
+create table if not exists public.quote_edits (
+  id uuid default gen_random_uuid() primary key,
+  user_id uuid references auth.users(id) on delete cascade not null,
+  day text not null check (day ~ '^[0-1][0-9]-[0-3][0-9]$'),
+  quote text not null,
+  author text,
+  updated_at timestamptz default now() not null,
+  unique (user_id, day)
+);
+
+alter table public.quote_edits enable row level security;
+
+create policy "Users can view their own quote edits"
+  on public.quote_edits for select using (auth.uid() = user_id);
+
+create policy "Users can insert their own quote edits"
+  on public.quote_edits for insert with check (auth.uid() = user_id);
+
+create policy "Users can update their own quote edits"
+  on public.quote_edits for update using (auth.uid() = user_id);
+
+create policy "Users can delete their own quote edits"
+  on public.quote_edits for delete using (auth.uid() = user_id);
+
 -- Jokes (imported from a Google Calendar export, then rated by hand).
 -- `rating` is null until reviewed, which is what the review queue looks for.
 create table if not exists public.jokes (
