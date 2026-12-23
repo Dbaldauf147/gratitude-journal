@@ -10,6 +10,8 @@ import QuotesTab from "./QuotesTab";
 import SettingsSheet from "./SettingsSheet";
 import TodayMediaCard from "./TodayMediaCard";
 import DadJokeCard from "./DadJokeCard";
+import StreakCelebration from "./StreakCelebration";
+import { countStreak, localDayKey } from "@/lib/streak";
 import MediaGrid from "./MediaGrid";
 import EntryMedia from "./EntryMedia";
 import { listDayMedia, moveDayMedia, dayAgo, type DayMedia } from "@/lib/dailyMedia";
@@ -146,10 +148,6 @@ const PLACEHOLDERS = [
   "A simple pleasure you enjoyed...",
 ];
 
-function toLocalDateStr(d: Date) {
-  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
-}
-
 // Day keys are local YYYY-MM-DD strings. Parsed by parts, because
 // new Date("YYYY-MM-DD") reads as UTC midnight — the previous day for anyone
 // west of Greenwich.
@@ -161,7 +159,7 @@ function parseDayKey(key: string) {
 function shiftDayKey(key: string, days: number) {
   const d = parseDayKey(key);
   d.setDate(d.getDate() + days);
-  return toLocalDateStr(d);
+  return localDayKey(d);
 }
 
 function formatDayKey(key: string) {
@@ -214,6 +212,11 @@ export default function DashboardPage() {
   const [grateful3, setGrateful3] = useState("");
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
+  // Days with an entry, older than the loaded entries. Only filled when a streak
+  // runs past them.
+  const [olderDays, setOlderDays] = useState<string[]>([]);
+  const [celebrating, setCelebrating] = useState(false);
+  const closeCelebration = useCallback(() => setCelebrating(false), []);
   const [todayEntry, setTodayEntry] = useState<GratitudeEntry | null>(null);
   const [throwbacks, setThrowbacks] = useState<{ monthAgo: GratitudeEntry | null; yearAgo: GratitudeEntry | null }>({ monthAgo: null, yearAgo: null });
   const [meaningRevealed, setMeaningRevealed] = useState(false);
@@ -236,12 +239,12 @@ export default function DashboardPage() {
   // a phone tab is never remounted. The daily cards then sat on whatever was
   // picked the evening the app was first opened, for as long as the app stayed
   // resident: the same affirmation, quote, joke and Korean word every day.
-  const [todayKey, setTodayKey] = useState(() => toLocalDateStr(new Date()));
+  const [todayKey, setTodayKey] = useState(() => localDayKey(new Date()));
 
   useEffect(() => {
     const check = () =>
       setTodayKey((prev) => {
-        const now = toLocalDateStr(new Date());
+        const now = localDayKey(new Date());
         return now === prev ? prev : now;
       });
     // Both halves matter: the timer catches midnight while the app is open, and
@@ -463,6 +466,28 @@ export default function DashboardPage() {
       setEntries(data);
       const todayE = data.find((e) => isToday(e.created_at));
       setTodayEntry(todayE || null);
+
+      // A streak that uses up every loaded entry may carry on behind them, so
+      // keep reading dates until it breaks — otherwise it would stick at 100.
+      const days = new Set(data.map((e) => localDayKey(new Date(e.created_at))));
+      const older: string[] = [];
+      let oldest = data.length === 100 ? data[data.length - 1].created_at : null;
+      while (oldest && countStreak(days) >= days.size - 1) {
+        const { data: page } = await supabase
+          .from("gratitude_entries")
+          .select("created_at")
+          .lt("created_at", oldest)
+          .order("created_at", { ascending: false })
+          .limit(500);
+        if (!page?.length) break;
+        for (const e of page) {
+          const key = localDayKey(new Date(e.created_at));
+          days.add(key);
+          older.push(key);
+        }
+        oldest = page[page.length - 1].created_at;
+      }
+      setOlderDays(older);
     }
     // todayKey isn't read here, but isToday() resolves against the local day,
     // so this has to re-run when it rolls over.
@@ -679,7 +704,7 @@ export default function DashboardPage() {
     if (!user) return;
     let live = true;
     const find = (day: string) => {
-      const hit = entries.find((e) => toLocalDateStr(new Date(e.created_at)) === day);
+      const hit = entries.find((e) => localDayKey(new Date(e.created_at)) === day);
       return hit ? Promise.resolve(hit) : fetchEntryForDay(day).catch(() => null);
     };
     Promise.all([find(dayAgo(viewDay, { months: 1 })), find(dayAgo(viewDay, { years: 1 }))]).then(
@@ -701,10 +726,10 @@ export default function DashboardPage() {
 
   // The viewed day's entry. Usually already loaded; older days are fetched.
   // `undefined` means still looking, `null` means there isn't one.
-  const loadedDayEntry = entries.find((e) => toLocalDateStr(new Date(e.created_at)) === viewDay);
+  const loadedDayEntry = entries.find((e) => localDayKey(new Date(e.created_at)) === viewDay);
   const [fetchedDay, setFetchedDay] = useState<{ day: string; entry: GratitudeEntry | null } | null>(null);
   useEffect(() => {
-    if (!user || entries.some((e) => toLocalDateStr(new Date(e.created_at)) === viewDay)) return;
+    if (!user || entries.some((e) => localDayKey(new Date(e.created_at)) === viewDay)) return;
     let live = true;
     fetchEntryForDay(viewDay)
       .catch(() => null)
@@ -741,7 +766,7 @@ export default function DashboardPage() {
 
   const dayQuote = useMemo(() => {
     if (viewingToday) return null;
-    const ruled = quoteLog.find((q) => toLocalDateStr(new Date(q.shown_at)) === viewDay);
+    const ruled = quoteLog.find((q) => localDayKey(new Date(q.shown_at)) === viewDay);
     if (ruled && !ruled.dismissed) {
       return { text: ruled.text, author: ruled.author || "", status: ruled.approved ? "approved" : "pending" };
     }
@@ -755,7 +780,7 @@ export default function DashboardPage() {
 
   const dayAffirmation = viewingToday
     ? null
-    : affirmationLog.find((a) => toLocalDateStr(new Date(a.shown_at)) === viewDay) || null;
+    : affirmationLog.find((a) => localDayKey(new Date(a.shown_at)) === viewDay) || null;
 
   const goToDay = useCallback((day: string) => {
     if (day > todayKey) return;
@@ -869,9 +894,8 @@ export default function DashboardPage() {
       setGrateful1("");
       setGrateful2("");
       setGrateful3("");
-      setSaved(true);
-      setTimeout(() => setSaved(false), 3000);
       await loadEntries();
+      setCelebrating(true);
     } else {
       alert("Error saving: " + error.message);
     }
@@ -925,7 +949,7 @@ export default function DashboardPage() {
     setEdit1(entry.grateful_1);
     setEdit2(entry.grateful_2);
     setEdit3(entry.grateful_3);
-    setEditDate(toLocalDateStr(new Date(entry.created_at)));
+    setEditDate(localDayKey(new Date(entry.created_at)));
   }
 
   function cancelEditing() {
@@ -946,13 +970,13 @@ export default function DashboardPage() {
     if (!edit1.trim() || !edit2.trim() || !edit3.trim()) return;
 
     const entry = entries.find((en) => en.id === entryId) ?? (dayEntry?.id === entryId ? dayEntry : undefined);
-    const originalDate = entry ? toLocalDateStr(new Date(entry.created_at)) : "";
+    const originalDate = entry ? localDayKey(new Date(entry.created_at)) : "";
     const dateChanged = Boolean(entry && editDate && editDate !== originalDate);
 
     // One entry per day — the same rule the past-entry form enforces.
     if (
       dateChanged &&
-      entries.some((en) => en.id !== entryId && toLocalDateStr(new Date(en.created_at)) === editDate)
+      entries.some((en) => en.id !== entryId && localDayKey(new Date(en.created_at)) === editDate)
     ) {
       alert("An entry already exists for that date.");
       return;
@@ -1058,22 +1082,10 @@ export default function DashboardPage() {
   const todayCount = todayEntry
     ? 3
     : [grateful1, grateful2, grateful3].filter((s) => s.trim()).length;
-  const streak = (() => {
-    let count = 0;
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    for (let i = 0; i < 365; i++) {
-      const checkDate = new Date(today);
-      checkDate.setDate(checkDate.getDate() - i);
-      const dateStr = checkDate.toISOString().split("T")[0];
-      const hasEntry = entries.some(
-        (e) => e.created_at.split("T")[0] === dateStr
-      );
-      if (hasEntry) count++;
-      else if (i > 0) break;
-    }
-    return count;
-  })();
+  const entryDays = new Set([...entries.map((e) => localDayKey(new Date(e.created_at))), ...olderDays]);
+  // Just saved, so today counts even if the reload after the save didn't land.
+  if (celebrating) entryDays.add(todayKey);
+  const streak = countStreak(entryDays);
 
   // Jokes are one account's, by request — the tab isn't there for anyone else,
   // and row-level security keeps the rows out of reach even if it were.
@@ -1130,7 +1142,7 @@ export default function DashboardPage() {
             const firstDay = new Date(calendarMonth.year, calendarMonth.month, 1).getDay();
             const daysInMonth = new Date(calendarMonth.year, calendarMonth.month + 1, 0).getDate();
             const todayStr2 = todayKey;
-            const entryDateSet = new Set(entries.map(e => toLocalDateStr(new Date(e.created_at))));
+            const entryDateSet = new Set(entries.map(e => localDayKey(new Date(e.created_at))));
             const cells = [];
             for (let i = 0; i < firstDay; i++) cells.push(<div key={`blank-${i}`} />);
             for (let day = 1; day <= daysInMonth; day++) {
@@ -1822,11 +1834,11 @@ export default function DashboardPage() {
                         type="date"
                         value={editDate}
                         onChange={(e) => setEditDate(e.target.value)}
-                        max={toLocalDateStr(new Date())}
+                        max={localDayKey(new Date())}
                         className="px-4 py-2.5 rounded-xl bg-[var(--bg)] border border-[var(--border)] text-[var(--text)] text-sm outline-none focus:border-[var(--accent)] transition-colors w-full"
                       />
                       {editDate &&
-                        editDate !== toLocalDateStr(new Date(dayEntry.created_at)) &&
+                        editDate !== localDayKey(new Date(dayEntry.created_at)) &&
                         entryDates.has(editDate) && (
                           <p className="text-xs text-red-400 mt-1">An entry already exists for this date.</p>
                         )}
@@ -1855,7 +1867,7 @@ export default function DashboardPage() {
                         disabled={
                           editSaving ||
                           !editDate ||
-                          (editDate !== toLocalDateStr(new Date(dayEntry.created_at)) &&
+                          (editDate !== localDayKey(new Date(dayEntry.created_at)) &&
                             entryDates.has(editDate))
                         }
                         className="flex-1 py-2.5 rounded-full bg-[var(--accent)] text-white text-sm font-medium hover:bg-[var(--accent-hover)] transition-colors disabled:opacity-50"
@@ -2211,6 +2223,10 @@ export default function DashboardPage() {
           the same card inline inside the journal tab. */}
       {tab === "journal" && (
         <div className="fixed top-24 right-6 w-52 hidden lg:block">{calendarCard}</div>
+      )}
+
+      {celebrating && (
+        <StreakCelebration streak={streak} days={entryDays} onClose={closeCelebration} />
       )}
 
       {showSettings && user && (
