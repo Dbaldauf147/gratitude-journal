@@ -1404,7 +1404,8 @@ export default function DashboardPage() {
         </div>
       </nav>
 
-      <div className="max-w-2xl mx-auto px-6 space-y-10">
+      {/* The books table needs the room; everything else reads better narrow. */}
+      <div className={`${tab === "books" ? "max-w-6xl" : "max-w-2xl"} mx-auto px-6 space-y-10`}>
 
         {tab === "meditations" && <MeditationsTab />}
 

@@ -1,11 +1,11 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
+import { Fragment, useCallback, useEffect, useMemo, useState, type FormEvent } from "react";
 import { createClient } from "@/lib/supabase";
 import { localDayKey } from "@/lib/streak";
 
 // The reading list: what's being read, what's next, and everything read before,
-// grouped by the year it was finished.
+// as one sortable table.
 
 const STATUSES = ["To buy", "Bought", "Reading", "Finished", "Partially Finished", "Abandoned"] as const;
 type Status = (typeof STATUSES)[number];
@@ -60,31 +60,64 @@ const problem = (what: string, error: { code?: string; message?: string }) =>
     ? "The books table isn't in Supabase yet. Run scripts/create-books.sql in the SQL Editor, then reload."
     : `Couldn't ${what}: ${error.message || "check your connection and try again."}`;
 
-/** Most recent first; books with no date go last, in the order they were added. */
-const byDateDesc = (key: "date_finished" | "date_added") => (a: Book, b: Book) =>
-  (b[key] || "").localeCompare(a[key] || "") || a.created_at.localeCompare(b.created_at) || a.title.localeCompare(b.title);
+type SortKey = "title" | "category" | "status" | "rating" | "date_finished" | "date_added" | "notes";
+type Sort = { key: SortKey; desc: boolean };
 
-function groupBooks(books: Book[]): { heading: string; books: Book[] }[] {
-  const groups: { heading: string; books: Book[] }[] = [];
-  const add = (heading: string, list: Book[]) => {
-    if (list.length) groups.push({ heading, books: list });
-  };
-  add("Reading now", books.filter((b) => b.status === "Reading").sort(byDateDesc("date_added")));
-  add("Bought", books.filter((b) => b.status === "Bought").sort(byDateDesc("date_added")));
-  add("To buy", books.filter((b) => b.status === "To buy").sort(byDateDesc("date_added")));
+const COLUMNS: { key: SortKey; label: string; width: string }[] = [
+  { key: "title", label: "Book", width: "w-56" },
+  { key: "category", label: "Category", width: "w-36" },
+  { key: "status", label: "Status", width: "w-32" },
+  { key: "rating", label: "Rating", width: "w-20" },
+  { key: "date_finished", label: "Finished", width: "w-28" },
+  { key: "date_added", label: "Added", width: "w-28" },
+  { key: "notes", label: "Notes", width: "w-40" },
+];
 
-  const over = books.filter((b) => isOver(b.status)).sort(byDateDesc("date_finished"));
-  const years = Array.from(new Set(over.map((b) => b.date_finished?.slice(0, 4) || "")));
-  for (const y of years) {
-    add(y || "No date", over.filter((b) => (b.date_finished?.slice(0, 4) || "") === y));
-  }
-  return groups;
+/** Dates and ratings are most useful from the top down; text reads A to Z. */
+const startsDesc = (key: SortKey) => key === "date_finished" || key === "date_added" || key === "rating";
+
+/** What a column sorts on. Ratings and statuses go by meaning, not spelling. */
+function sortValue(b: Book, key: SortKey): string {
+  if (key === "rating") return b.rating ? String(RATINGS.length - RATINGS.indexOf(b.rating)) : "";
+  if (key === "status") return String(STATUSES.indexOf(b.status));
+  return b[key] || "";
+}
+
+const compare = (a: string, b: string) => a.localeCompare(b, undefined, { sensitivity: "base", numeric: true });
+
+/** Before a column is chosen: reading now, then what's next, then the most recently finished. */
+const DEFAULT_RANK: Record<Status, number> = {
+  Reading: 0,
+  Bought: 1,
+  "To buy": 2,
+  Finished: 3,
+  "Partially Finished": 3,
+  Abandoned: 3,
+};
+
+function sortBooks(books: Book[], sort: Sort | null): Book[] {
+  return [...books].sort((a, b) => {
+    if (sort) {
+      const x = sortValue(a, sort.key);
+      const y = sortValue(b, sort.key);
+      // Blanks stay at the bottom whichever way the column is sorted.
+      if (!x !== !y) return x ? -1 : 1;
+      const order = compare(x, y);
+      if (order) return sort.desc ? -order : order;
+    }
+    return (
+      DEFAULT_RANK[a.status] - DEFAULT_RANK[b.status] ||
+      (b.date_finished || "").localeCompare(a.date_finished || "") ||
+      (b.date_added || "").localeCompare(a.date_added || "") ||
+      a.created_at.localeCompare(b.created_at)
+    );
+  });
 }
 
 /** Notes as typed, with any web address tappable. */
 function Notes({ text }: { text: string }) {
   return (
-    <p className="mt-2 text-[13px] text-[var(--text-muted)] leading-relaxed whitespace-pre-wrap break-words">
+    <p className="whitespace-pre-wrap break-words">
       {text.split(/(https?:\/\/\S+)/).map((part, i) =>
         /^https?:\/\//.test(part) ? (
           <a
@@ -106,6 +139,8 @@ function Notes({ text }: { text: string }) {
 
 const FIELD =
   "w-full rounded-xl bg-[var(--bg)] border border-[var(--border)] px-4 py-2.5 md:text-sm text-[var(--text)] placeholder:text-[var(--text-muted)] focus:outline-none focus:border-[var(--accent)]";
+/** The title stays put while the other columns scroll sideways on a phone. */
+const STICKY = "sticky left-0 z-10 bg-[var(--surface)] max-md:w-40";
 const LABEL = "block text-[11px] text-[var(--text-muted)] mb-1";
 
 function BookForm({
@@ -263,6 +298,7 @@ export default function BooksTab({ userId }: { userId: string }) {
   const [shelf, setShelf] = useState("all");
   const [category, setCategory] = useState("");
   const [search, setSearch] = useState("");
+  const [sort, setSort] = useState<Sort | null>(null);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState<string | null>(null);
 
@@ -294,7 +330,10 @@ export default function BooksTab({ userId }: { userId: string }) {
       (!category || !categories.includes(category) || b.category === category) &&
       (!q || `${b.title} ${b.category || ""} ${b.notes || ""}`.toLowerCase().includes(q))
   );
-  const groups = groupBooks(visible);
+  const rows = sortBooks(visible, sort);
+
+  const sortBy = (key: SortKey) =>
+    setSort((cur) => (cur?.key === key ? { key, desc: !cur.desc } : { key, desc: startsDesc(key) }));
 
   const thisYear = String(new Date().getFullYear());
   const finished = books.filter((b) => b.status === "Finished");
@@ -333,7 +372,7 @@ export default function BooksTab({ userId }: { userId: string }) {
     else setBooks((prev) => prev.filter((b) => b.id !== book.id));
   }
 
-  const small = "text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors py-1";
+  const small = "text-[11px] text-[var(--text-muted)] hover:text-[var(--text)] transition-colors py-0.5 whitespace-nowrap";
 
   return (
     <div className="space-y-8">
@@ -408,91 +447,123 @@ export default function BooksTab({ userId }: { userId: string }) {
         </div>
       )}
 
-      {!loading && groups.length === 0 && !note && (
+      {!loading && rows.length === 0 && !note && (
         <p className="text-sm text-[var(--text-muted)]">
           {books.length ? "No books match." : "No books yet. Add one you're reading, or one you want to."}
         </p>
       )}
 
-      {groups.map((g) => (
-        <section key={g.heading} className="bg-[var(--surface)] rounded-2xl p-6 border border-[var(--border)]">
-          <div className="flex items-baseline justify-between mb-2">
-            <h2 className="text-base text-[var(--text)]">{g.heading}</h2>
-            <span className="text-xs text-[var(--text-muted)]">
-              {g.books.length} {g.books.length === 1 ? "book" : "books"}
-            </span>
-          </div>
-          <ul className="divide-y divide-[var(--border)]">
-            {g.books.map((b) => (
-              <li key={b.id} className="py-3.5 last:pb-0">
-                {editing === b.id ? (
-                  <BookForm
-                    book={b}
-                    categories={categories}
-                    submitLabel="Save"
-                    onSave={(fields) => update(b.id, fields)}
-                    onCancel={() => setEditing(null)}
-                  />
-                ) : (
-                  <>
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="min-w-0 break-words text-[15px] text-[var(--text)] leading-snug">{b.title}</p>
+      {rows.length > 0 && (
+        <div className="bg-[var(--surface)] rounded-2xl border border-[var(--border)] relative overflow-x-auto scroll-touch">
+          <table className="w-full min-w-[1060px] table-fixed text-left text-[13px] text-[var(--text)]">
+            <thead>
+              <tr className="border-b border-[var(--border)]">
+                {COLUMNS.map((c, i) => {
+                  const active = sort?.key === c.key;
+                  return (
+                    <th
+                      key={c.key}
+                      scope="col"
+                      aria-sort={active ? (sort.desc ? "descending" : "ascending") : undefined}
+                      className={`${c.width} p-0 font-normal ${i === 0 ? STICKY : ""}`}
+                    >
+                      <button
+                        onClick={() => sortBy(c.key)}
+                        className={`w-full px-3 py-3 text-left text-xs whitespace-nowrap transition-colors hover:text-[var(--text)] ${
+                          active ? "text-[var(--text)]" : "text-[var(--text-muted)]"
+                        }`}
+                      >
+                        {c.label}
+                        <span aria-hidden="true">{active ? (sort.desc ? " ↓" : " ↑") : ""}</span>
+                      </button>
+                    </th>
+                  );
+                })}
+                <th scope="col" className="w-28">
+                  <span className="sr-only">Actions</span>
+                </th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-[var(--border)]">
+              {rows.map((b) => (
+                <Fragment key={b.id}>
+                  <tr className="align-top">
+                    <th scope="row" className={`px-3 py-2.5 font-normal break-words ${STICKY}`}>
+                      {b.title}
+                    </th>
+                    <td className="px-3 py-2.5 break-words">{b.category}</td>
+                    <td className="px-3 py-2.5">
+                      {b.status.replace("Finished", (w) => (b.status === "Finished" ? w : "finished"))}
+                      {isUnfinished(b.status) && b.portion_read ? ` (${Math.round(b.portion_read * 100)}%)` : ""}
+                    </td>
+                    <td className="px-3 py-2.5">
                       {b.rating && (
-                        <span
-                          className={`shrink-0 px-2.5 py-0.5 rounded-full text-[11px] text-[var(--text)] ${RATING_STYLE[b.rating]}`}
-                        >
+                        <span className={`px-2 py-0.5 rounded-full text-[11px] ${RATING_STYLE[b.rating]}`}>
                           {ratingLabel(b.rating)}
                         </span>
                       )}
-                    </div>
-                    <p className="mt-1 text-xs text-[var(--text-muted)]">
-                      {[
-                        b.category,
-                        isUnfinished(b.status) &&
-                          b.status.replace("Finished", "finished") +
-                            (b.portion_read ? ` (${Math.round(b.portion_read * 100)}%)` : ""),
-                        isOver(b.status)
-                          ? b.date_finished && formatDay(b.date_finished)
-                          : b.date_added && `Added ${formatDay(b.date_added)}`,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </p>
-                    {b.notes && <Notes text={b.notes} />}
-                    <div className="flex gap-4 mt-1.5">
-                      {isUnread(b.status) && (
-                        <button onClick={() => update(b.id, { status: "Reading" })} className={small}>
-                          Start reading
-                        </button>
-                      )}
-                      {b.status === "Reading" && (
+                    </td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{b.date_finished && formatDay(b.date_finished)}</td>
+                    <td className="px-3 py-2.5 whitespace-nowrap">{b.date_added && formatDay(b.date_added)}</td>
+                    <td className="px-3 py-2.5">{b.notes && <Notes text={b.notes} />}</td>
+                    <td className="px-3 py-2">
+                      <div className="flex flex-wrap gap-x-3">
                         <button
-                          onClick={() =>
-                            update(b.id, {
-                              status: "Finished",
-                              date_finished: localDayKey(new Date()),
-                              portion_read: 1,
-                            })
-                          }
+                          onClick={() => setEditing(editing === b.id ? null : b.id)}
+                          aria-label={`Edit ${b.title}`}
+                          aria-expanded={editing === b.id}
                           className={small}
                         >
-                          Finished today
+                          Edit
                         </button>
-                      )}
-                      <button onClick={() => setEditing(b.id)} aria-label={`Edit ${b.title}`} className={small}>
-                        Edit
-                      </button>
-                      <button onClick={() => remove(b)} aria-label={`Delete ${b.title}`} className={small}>
-                        Delete
-                      </button>
-                    </div>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
-        </section>
-      ))}
+                        <button onClick={() => remove(b)} aria-label={`Delete ${b.title}`} className={small}>
+                          Delete
+                        </button>
+                        {isUnread(b.status) && (
+                          <button onClick={() => update(b.id, { status: "Reading" })} className={small}>
+                            Start reading
+                          </button>
+                        )}
+                        {b.status === "Reading" && (
+                          <button
+                            onClick={() =>
+                              update(b.id, {
+                                status: "Finished",
+                                date_finished: localDayKey(new Date()),
+                                portion_read: 1,
+                              })
+                            }
+                            className={small}
+                          >
+                            Finished today
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                  {editing === b.id && (
+                    <tr>
+                      <td colSpan={COLUMNS.length + 1} className="p-0">
+                        {/* Pinned to the visible part of the table, so a phone
+                            doesn't have to scroll sideways through the form. */}
+                        <div className="sticky left-0 w-[min(40rem,calc(100vw-3.25rem))] p-4">
+                          <BookForm
+                            book={b}
+                            categories={categories}
+                            submitLabel="Save"
+                            onSave={(fields) => update(b.id, fields)}
+                            onCancel={() => setEditing(null)}
+                          />
+                        </div>
+                      </td>
+                    </tr>
+                  )}
+                </Fragment>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
     </div>
   );
 }
