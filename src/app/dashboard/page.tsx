@@ -7,6 +7,7 @@ import InstallHint from "../InstallHint";
 import MeditationsTab from "./MeditationsTab";
 import JokesTab from "./JokesTab";
 import QuotesTab from "./QuotesTab";
+import BooksTab from "./BooksTab";
 import SettingsSheet from "./SettingsSheet";
 import TodayMediaCard from "./TodayMediaCard";
 import DadJokeCard from "./DadJokeCard";
@@ -20,7 +21,7 @@ import { ownsJokes, seesDailyJoke, skipsQuoteCalendar } from "@/lib/roles";
 import { pickPopularQuote } from "@/lib/popularQuotes";
 import { pickAffirmation } from "@/lib/affirmations";
 
-type Tab = "journal" | "korean" | "meditations" | "quotes" | "jokes";
+type Tab = "journal" | "korean" | "meditations" | "books" | "quotes" | "jokes";
 
 // Journal history kept on the device so an installed app opens with content on
 // the very first frame instead of an empty shell. Keyed per user — this is a
@@ -60,6 +61,13 @@ function TabIcon({ tab, active }: { tab: Tab; active: boolean }) {
           <circle cx="12" cy="12" r="2.5" />
           <path d="M7.8 7.8a6 6 0 0 0 0 8.4M16.2 7.8a6 6 0 0 1 0 8.4" />
           <path d="M4.9 4.9a10 10 0 0 0 0 14.2M19.1 4.9a10 10 0 0 1 0 14.2" />
+        </svg>
+      );
+    case "books":
+      return (
+        <svg {...common} aria-hidden="true">
+          <path d="M12 6.5C10 5 7 4.5 3 5v13.5c4-.5 7 0 9 1.5 2-1.5 5-2 9-1.5V5c-4-.5-7 0-9 1.5z" />
+          <path d="M12 6.5V20" />
         </svg>
       );
     case "quotes":
@@ -1094,6 +1102,7 @@ export default function DashboardPage() {
     { key: "journal", label: "Journal" },
     { key: "korean", label: "Korean" },
     { key: "meditations", label: "Meditations" },
+    { key: "books", label: "Books" },
     // The quote calendar's layout — pointless to an account that never gets
     // the calendar (see skipsQuoteCalendar).
     ...(user && !skipsQuoteCalendar(user.email) ? [{ key: "quotes" as Tab, label: "Quotes" }] : []),
@@ -1398,6 +1407,8 @@ export default function DashboardPage() {
       <div className="max-w-2xl mx-auto px-6 space-y-10">
 
         {tab === "meditations" && <MeditationsTab />}
+
+        {tab === "books" && user && <BooksTab userId={user.id} />}
 
         {tab === "quotes" && user && !skipsQuoteCalendar(user.email) && (
           <QuotesTab userId={user.id} onChange={loadQuotes} />

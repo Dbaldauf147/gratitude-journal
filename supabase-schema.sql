@@ -188,3 +188,6 @@ create policy "Users can delete their own affirmations"
 -- Meditation completions (one row per session played to the end; exported to
 -- Prep Day by /api/gratitude-today). Kept in its own re-runnable script:
 -- scripts/create-meditation-completions.sql
+
+-- Books (the reading list on the Books tab). Kept in its own re-runnable
+-- script: scripts/create-books.sql
